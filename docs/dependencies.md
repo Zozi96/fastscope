@@ -22,7 +22,8 @@ can be registered as transient producers:
 
 ```python
 def make_request_id() -> RequestId: ...
-box.register(make_request_id)  # keyed by return annotation
+box.register(make_request_id)  # keyed by the function itself;
+                               # resolving it returns the produced value
 ```
 
 Sync producers (functions, constructors, generator/context-manager

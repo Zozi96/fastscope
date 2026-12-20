@@ -204,3 +204,16 @@ remains only for the explicit-container form with closure-local
 containers; module-level containers are unaffected either way.
 Pinned by `tests/test_future_annotations.py` (a module that uses the
 future import on purpose) and the #15 showcase suite.
+
+**Extension (#18):** the same postponed-annotation problem existed
+one layer down — the resolver read raw `inspect.signature`
+annotations, so *constructor* injection failed for any service class
+defined in a module using the future import (annotations arrive as
+strings), and forward references between module-level classes could
+not be keyed. The resolver now evaluates annotations with
+`typing.get_type_hints` (`classification.resolved_params`, used by
+constructor, `__call__`, function and factory production), falling
+back to raw annotations when hints cannot be resolved (names local
+to a closure). Pinned by `tests/test_standalone.py`, which uses the
+future import throughout, including a module-level circular graph
+now correctly reported as `CircularDependencyError`.

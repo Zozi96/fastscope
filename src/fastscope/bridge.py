@@ -23,7 +23,7 @@ from fastscope.classification import (
     Kind,
     call_params,
     classify,
-    signature_params,
+    resolved_params,
 )
 from fastscope.container import Container
 from fastscope.errors import ResolutionError, ScopeNotOpenError
@@ -98,7 +98,7 @@ def _extra_params(target: Any, container: Container | None) -> list:
         Kind.SYNC_GEN_FUNCTION,
         Kind.ASYNC_GEN_FUNCTION,
     ):
-        return signature_params(inspect.signature(target), drop_first=False)
+        return resolved_params(target, target, drop_first=False)
     return []
 
 

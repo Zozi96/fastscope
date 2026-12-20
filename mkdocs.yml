@@ -51,6 +51,7 @@ plugins:
 nav:
   - Home: index.md
   - Containers & lifetimes: containers.md
+  - Standalone use (no FastAPI): standalone.md
   - Controllers: controllers.md
   - Dependency forms: dependencies.md
   - Compatibility: compatibility.md

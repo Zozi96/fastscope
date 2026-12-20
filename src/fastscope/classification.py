@@ -11,7 +11,7 @@ from __future__ import annotations
 import inspect
 from abc import ABCMeta
 from enum import Enum
-from typing import Any
+from typing import Any, get_type_hints
 
 from fastscope.errors import RegistrationError
 
@@ -22,6 +22,7 @@ __all__ = [
     "validate_abstraction",
     "init_params",
     "call_params",
+    "resolved_params",
     "signature_params",
 ]
 
@@ -115,16 +116,39 @@ def signature_params(
     ]
 
 
+def resolved_params(
+    sig_obj: Any, hints_obj: Any, *, drop_first: bool
+) -> list[inspect.Parameter]:
+    """Signature parameters with annotations resolved through
+    ``typing.get_type_hints`` — so postponed annotations
+    (``from __future__ import annotations``) and forward references
+    resolve to real classes instead of strings the resolver cannot
+    key on. Falls back to the raw annotations when the hints cannot
+    be resolved (e.g. names local to a closure)."""
+    sig = inspect.signature(sig_obj)
+    try:
+        hints = get_type_hints(hints_obj)
+    except Exception:
+        hints = {}
+    params = signature_params(sig, drop_first=drop_first)
+    if not hints:
+        return params
+    return [
+        param.replace(annotation=hints.get(param.name, param.annotation))
+        for param in params
+    ]
+
+
 def init_params(cls: type) -> list[inspect.Parameter]:
     """Injectable parameters of a class constructor."""
     if getattr(cls, "__init__") is object.__init__:
         return []
-    return signature_params(inspect.signature(cls), drop_first=False)
+    return resolved_params(cls, cls.__init__, drop_first=False)  # type: ignore[misc]
 
 
 def call_params(cls: type) -> list[inspect.Parameter]:
     """Injectable parameters of a callable class's ``__call__``."""
-    return signature_params(inspect.signature(cls.__call__), drop_first=True)
+    return resolved_params(cls.__call__, cls.__call__, drop_first=True)
 
 
 def _is_protocol(cls: Any) -> bool:

@@ -24,7 +24,7 @@ from fastscope.classification import (
     Kind,
     call_params,
     init_params,
-    signature_params,
+    resolved_params,
 )
 from fastscope.container import Container
 from fastscope.errors import CircularDependencyError, ResolutionError
@@ -161,7 +161,7 @@ class Scope:
         self, target: Any, values: dict[str, Any]
     ) -> Any:
         kind = self.container.kind_of(target)
-        params = signature_params(inspect.signature(target), drop_first=False)
+        params = resolved_params(target, target, drop_first=False)
         kwargs = await self._kwargs(params, values)
         if kind is Kind.SYNC_FUNCTION:
             return await run_in_threadpool(target, **kwargs)
@@ -182,7 +182,7 @@ class Scope:
     ) -> Any:
         kind = self.container.kind_of(target)
         method = getattr(target, getattr(target, "__di_factory__"))
-        params = signature_params(inspect.signature(method), drop_first=False)
+        params = resolved_params(method, method, drop_first=False)
         kwargs = await self._kwargs(params, values)
         if kind is Kind.SYNC_FACTORY:
             result = await run_in_threadpool(method, **kwargs)

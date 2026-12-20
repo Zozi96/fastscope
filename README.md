@@ -62,6 +62,10 @@ app.include_router(GreetingsController.router)
   sync/async context managers, sync/async factory classmethods, and
   plain functions — all resolved by one async-first resolver with LIFO
   cleanup per scope.
+- **Standalone core** — the container also resolves class graphs
+  with no FastAPI app at all (`container.new_scope()` +
+  `scope.resolve(T)`), for jobs, CLIs, workers and tests, with the
+  same lifetimes and cleanup. See the docs' "Standalone use" page.
 - **FastAPI-native integration** — one scope per HTTP request *or*
   WebSocket connection (a single `HTTPConnection` bridge serves both),
   sync production offloaded to a threadpool like FastAPI itself,
