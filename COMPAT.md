@@ -182,3 +182,14 @@ The full suite (library + spikes) passes on FastAPI **0.121.0** and on
 the latest (0.168.3 at time of writing); it fails on 0.118 because
 `Depends(scope=...)` does not exist there. `pyproject.toml` therefore
 requires `fastapi>=0.121`, and CI pins a 0.121.0 leg next to latest.
+
+## Addendum (ticket #15): annotation caveat
+
+Endpoint annotations that embed `Depends(Inject(T, box))` referencing
+a closure-local container must be evaluated eagerly. Do **not** put
+`from __future__ import annotations` in modules whose endpoints close
+over a local `Container`: postponed annotations are resolved by
+FastAPI against module globals, the closure variable is invisible,
+and the parameter silently degrades into a query/body field (422).
+Module-level containers are unaffected. Pinned by
+`examples/showcase_api.py` and its integration suite.

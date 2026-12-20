@@ -102,3 +102,13 @@ COMPAT.md (#8) preceded the implementation (#9–#13).
 ## License
 
 MIT
+
+## Showcase & integration tests
+
+`examples/showcase_api.py` is a complete demo API — OAuth2 password
+auth with scopes (the Swagger login flow), singleton/scoped/transient
+lifetimes, ABC + Protocol registrations, CRUD controllers, file
+upload, background tasks, WebSocket and lifespan-managed shutdown.
+Its integration suite (`tests/test_showcase_integration.py`) drives
+the whole surface end-to-end, and `bash examples/smoke.sh` boots it
+on a real uvicorn server for a live smoke check.

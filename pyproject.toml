@@ -23,7 +23,8 @@ dependencies = ["fastapi>=0.121"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "httpx>=0.27", "python-multipart>=0.0.9",
-       "itsdangerous>=2", "ruff>=0.8", "mypy>=1.13", "build>=1.2"]
+       "itsdangerous>=2", "ruff>=0.8", "mypy>=1.13", "build>=1.2",
+       "uvicorn>=0.30"]
 forms = ["python-multipart>=0.0.9"]
 sessions = ["itsdangerous>=2"]
 all = ["python-multipart>=0.0.9", "itsdangerous>=2"]
