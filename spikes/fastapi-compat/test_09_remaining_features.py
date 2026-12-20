@@ -139,13 +139,10 @@ class WsSvc:
         return "ws-scoped"
 
 
-def test_known_gap_di_scope_breaks_over_websocket():
-    # KNOWN GAP (feeds #9/#11): app-level dependencies DO run for
-    # WebSocket routes, but FastAPI does not inject a `Request`-typed
-    # parameter there — and both scope_dependency and the Inject wrapper
-    # declare `request: Request`. The WS connection dies with TypeError.
-    # The library needs transport-aware wrappers (Request for HTTP,
-    # WebSocket for WS) over the same underlying ASGI scope state.
+def test_di_scope_over_websocket_httpconnection_bridge():
+    # FIXED in #9 (was a pinned gap): scope_dependency and Inject now
+    # declare a single HTTPConnection-typed parameter, which FastAPI
+    # injects on both transports (contract R9, Opus-consulted design).
     box = Container()
     box.add_scoped(WsSvc)
     app = FastAPI(dependencies=[Depends(scope_dependency(box))])
@@ -157,9 +154,8 @@ def test_known_gap_di_scope_breaks_over_websocket():
         await websocket.send_text(svc.who())
         await websocket.close()
 
-    with pytest.raises(TypeError):
-        with TestClient(app).websocket_connect("/ws"):
-            pass
+    with TestClient(app).websocket_connect("/ws") as s:
+        assert s.receive_text() == "ws-scoped"
 
 
 def test_websocket_scope_workaround_via_websocket_state():

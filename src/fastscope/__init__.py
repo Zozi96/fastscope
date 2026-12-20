@@ -1,14 +1,36 @@
 """FastScope — class-based controllers and ASP.NET Core / NestJS-style
 dependency injection for FastAPI. Pure Python.
 
-Status: design/spike phase. The public API is not stable yet; the working
-design lives in `fastscope.di` (ported from the validated class-dependency
-spike) and the FastAPI compatibility spikes under `spikes/fastapi-compat/`.
+See COMPAT.md for the FastAPI compatibility matrix and the integration
+contract this implementation follows.
 """
-from fastscope.di import Container, Inject, Lifetime, Kind, classify, dependency, scope_dependency
+from fastscope.bridge import Inject, container_lifespan, scope_dependency
+from fastscope.classification import Kind, classify, dependency
+from fastscope.container import Container
+from fastscope.errors import (CaptiveDependencyError,
+                              CircularDependencyError, FastScopeError,
+                              RegistrationError, ResolutionError,
+                              ScopeNotOpenError)
+from fastscope.lifetimes import Lifetime
+from fastscope.scope import Scope
 
-__version__ = "0.0.1"
+__version__ = "0.1.0"
+
 __all__ = [
-    "Container", "Inject", "Lifetime", "Kind", "classify", "dependency",
-    "scope_dependency", "__version__",
+    "CaptiveDependencyError",
+    "CircularDependencyError",
+    "Container",
+    "FastScopeError",
+    "Inject",
+    "Kind",
+    "Lifetime",
+    "RegistrationError",
+    "ResolutionError",
+    "Scope",
+    "ScopeNotOpenError",
+    "__version__",
+    "classify",
+    "container_lifespan",
+    "dependency",
+    "scope_dependency",
 ]

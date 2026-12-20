@@ -145,6 +145,9 @@ def test_singleton_warmed_in_lifespan_closes_at_shutdown():
         app.state.box = box
         yield
         await root.__aexit__(None, None, None)
+        # Since #9, singleton cleanup lives on the container stack:
+        # shutdown closes the container (container_lifespan does this).
+        await box.aclose()
 
     app = FastAPI(lifespan=lifespan,
                   dependencies=[Depends(scope_dependency(box))])
@@ -160,11 +163,13 @@ def test_singleton_warmed_in_lifespan_closes_at_shutdown():
     assert holder["engine"].closed is True
 
 
-def test_known_gap_singleton_first_resolved_in_request_closes_early():
-    # KNOWN GAP (feeds #9): if a singleton is first produced inside a
-    # request scope, its cleanup registers on THAT scope's stack — it is
-    # closed when the first request ends, yet the closed instance keeps
-    # being served. The library must own a container-level stack.
+def test_singleton_first_resolved_in_request_closes_at_container_close():
+    # FIXED in #9 (was a pinned gap): singleton cleanup now lives on the
+    # container-level stack (contract R2). A singleton first produced
+    # inside a request is NOT closed by that request's teardown; it is
+    # closed only when the container closes (app lifespan shutdown).
+    import asyncio
+
     box = Container()
     box.add_singleton(Engine)
     app = FastAPI(dependencies=[Depends(scope_dependency(box))])
@@ -177,5 +182,7 @@ def test_known_gap_singleton_first_resolved_in_request_closes_early():
 
     c = TestClient(app)
     assert c.get("/engine").json() == {"closed": False}
-    assert holder["engine"].closed is True  # closed by request-1 teardown
-    assert c.get("/engine").json() == {"closed": True}  # still served!
+    assert holder["engine"].closed is False  # survives request teardown
+    assert c.get("/engine").json() == {"closed": False}
+    asyncio.run(box.aclose())
+    assert holder["engine"].closed is True  # closed at container close
