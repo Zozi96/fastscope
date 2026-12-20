@@ -52,6 +52,9 @@ class Scope:
                       values: dict[str, Any] | None = None) -> Any:
         """Resolve ``target`` honouring its registered lifetime."""
         values = values or {}
+        if target in self.container.overrides:
+            return await self.resolve_override(
+                self.container.overrides[target])
         if target in self.container.instances:
             return self.container.instances[target]
         lifetime = self.container.lifetime_of(target)
@@ -78,6 +81,20 @@ class Scope:
         elif lifetime == Lifetime.SINGLETON.value:
             self.container.singletons[target] = value
         return value
+
+    async def resolve_override(self, replacement: Any) -> Any:
+        """Apply the override semantics of contract rule R13 to a
+        replacement value: class → resolve it; other callable → call
+        it with no arguments (awaiting a coroutine result); anything
+        else → the value itself (a pre-built instance)."""
+        if inspect.isclass(replacement):
+            return await self.resolve(replacement)
+        if callable(replacement):
+            result = replacement()
+            if inspect.isawaitable(result):
+                return await result
+            return result
+        return replacement
 
     async def _produce_as_singleton(self, impl: Any,
                                     values: dict[str, Any]) -> Any:

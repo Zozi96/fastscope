@@ -112,6 +112,13 @@ def Inject(target: Any, container: Container) -> Any:
     async def _wrapper(**kwargs: Any) -> Any:
         conn: HTTPConnection = kwargs.pop(CONN_PARAM)
         scope = get_scope(conn)
+        # R13 bridge: honour FastAPI's dependency_overrides keyed by
+        # service type — the mapping FastAPI itself cannot apply,
+        # because the container resolves by type internally.
+        app = conn.scope.get("app")
+        app_overrides = getattr(app, "dependency_overrides", None) or {}
+        if target in app_overrides:
+            return await scope.resolve_override(app_overrides[target])
         return await scope.resolve(target, values=kwargs)
 
     conn_param = inspect.Parameter(

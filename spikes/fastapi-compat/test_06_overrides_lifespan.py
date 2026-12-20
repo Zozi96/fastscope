@@ -83,18 +83,17 @@ def test_override_the_inject_wrapper_itself_works():
     assert TestClient(app).get("/svc").json() == {"who": "fake"}
 
 
-def test_override_by_service_type_does_not_reach_container():
-    # GAP (feeds ticket #12): dependency_overrides is keyed by the callable
-    # FastAPI sees. The container resolves RealSvc by type internally, so
-    # overriding a FastAPI-level provider for RealSvc changes nothing —
-    # users get the real service. Ticket #12 must bridge this.
+def test_override_by_service_type_reaches_container_since_12():
+    # BRIDGED in #12 (was a pinned gap): the Inject wrapper consults
+    # app.dependency_overrides for its target type and applies the R13
+    # override semantics, so keying by service type now works.
     app, _ = make_inject_app()
 
     def fake_provider():
         return FakeSvc()
 
     app.dependency_overrides[RealSvc] = fake_provider
-    assert TestClient(app).get("/svc").json() == {"who": "real"}
+    assert TestClient(app).get("/svc").json() == {"who": "fake"}
 
 
 # ---------- lifespan ----------

@@ -9,7 +9,8 @@ closed (normally from the app lifespan), never by a request scope
 from __future__ import annotations
 
 import inspect
-from contextlib import AsyncExitStack
+from collections.abc import Iterator
+from contextlib import AsyncExitStack, contextmanager
 from typing import Any
 
 from fastscope.classification import (Kind, classify, init_params,
@@ -33,6 +34,7 @@ class Container:
         self._closed_instance_ids: set[int] = set()
         self._scope_dependency: Any = None
         self._closed = False
+        self.overrides: dict[Any, Any] = {}
 
     # -- registration ---------------------------------------------------
 
@@ -128,6 +130,34 @@ class Container:
                             f"captive dependency: singleton {root_key!r} "
                             f"depends on scoped {ann!r}")
                     stack.append(ann)
+
+    # -- test overrides ---------------------------------------------------
+
+    @contextmanager
+    def override(self, service: Any, replacement: Any) -> Iterator[Container]:
+        """Temporarily replace a service registration (test doubles).
+
+        ``replacement`` follows the override semantics of contract
+        rule R13: an instance is used as-is, a class is resolved
+        through the container, any other callable is called with no
+        arguments (awaited if it returns a coroutine). The previous
+        state is restored on exit. The same semantics apply to values
+        placed in FastAPI's ``app.dependency_overrides`` keyed by
+        service type, which the ``Inject`` bridge honours.
+        """
+        sentinel = object()
+        previous = self.overrides.get(service, sentinel)
+        self.overrides[service] = replacement
+        try:
+            yield self
+        finally:
+            if previous is sentinel:
+                self.overrides.pop(service, None)
+            else:
+                self.overrides[service] = previous
+
+    def clear_overrides(self) -> None:
+        self.overrides.clear()
 
     # -- scopes & shutdown ------------------------------------------------
 
