@@ -1,5 +1,6 @@
 """Library tests for ticket #12: overrides bridge (R13) and test
 containers."""
+
 from abc import ABC, abstractmethod
 from typing import Annotated
 
@@ -7,16 +8,14 @@ import pytest
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 
-from fastscope import (Container, Inject, controller, get,
-                       scope_dependency)
+from fastscope import Container, Inject, controller, get, scope_dependency
 
 pytestmark = pytest.mark.filterwarnings("ignore::DeprecationWarning")
 
 
 class Greeter(ABC):
     @abstractmethod
-    def greet(self) -> str:
-        ...
+    def greet(self) -> str: ...
 
 
 class RealGreeter(Greeter):
@@ -96,8 +95,7 @@ def test_fresh_containers_do_not_share_singletons() -> None:
         app = FastAPI(dependencies=[Depends(scope_dependency(box))])
 
         @app.get("/inc")
-        def inc(counter: Annotated[Counter,
-                                   Depends(Inject(Counter, box))]):
+        def inc(counter: Annotated[Counter, Depends(Inject(Counter, box))]):
             counter.n += 1
             return {"n": counter.n}
 

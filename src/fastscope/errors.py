@@ -4,6 +4,7 @@ The multiple-inheritance choices are deliberate: errors that replace a
 plain ``ValueError``/``TypeError`` from the original spike keep those
 base classes so existing ``except`` clauses and tests keep working.
 """
+
 from __future__ import annotations
 
 

@@ -1,4 +1,5 @@
 """Library tests for class controllers (ticket #10)."""
+
 from typing import Annotated
 
 import pytest
@@ -6,8 +7,15 @@ from fastapi import Depends, FastAPI, Query
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
-from fastscope import (Container, Inject, controller, delete, get, post,
-                       put, scope_dependency)
+from fastscope import (
+    Container,
+    Inject,
+    controller,
+    delete,
+    get,
+    post,
+    scope_dependency,
+)
 
 pytestmark = pytest.mark.filterwarnings("ignore::DeprecationWarning")
 
@@ -63,6 +71,7 @@ def build_app() -> tuple[FastAPI, Container]:
             found = self.repo.items.get(item_id)
             if found is None:
                 from fastapi import HTTPException
+
                 raise HTTPException(404, "no such item")
             return found
 
@@ -147,8 +156,7 @@ def test_openapi_metadata_from_controller() -> None:
 
 def test_validation_422_from_controller() -> None:
     app, _ = build_app()
-    r = TestClient(app).post("/items", json={"name": "a",
-                                              "price": "xx"})
+    r = TestClient(app).post("/items", json={"name": "a", "price": "xx"})
     assert r.status_code == 422
     assert r.json()["detail"][0]["loc"] == ["body", "price"]
 
@@ -159,8 +167,9 @@ def test_query_params_and_annotated_metadata() -> None:
     @controller(box, "/search")
     class Search:
         @get("")
-        def find(self, q: Annotated[str, Query(min_length=2)] = "ab",
-                 page: int = 1) -> dict:
+        def find(
+            self, q: Annotated[str, Query(min_length=2)] = "ab", page: int = 1
+        ) -> dict:
             return {"q": q, "page": page}
 
     app = FastAPI(dependencies=[Depends(scope_dependency(box))])
@@ -207,8 +216,9 @@ def test_openapi_parity_with_function_app() -> None:
     def read(wid: int) -> ItemOut:
         return ItemOut(id=wid, name="n", price=1.0)
 
-    @app_f.post("/widgets", response_model=ItemOut, status_code=201,
-                tags=["w"])
+    @app_f.post(
+        "/widgets", response_model=ItemOut, status_code=201, tags=["w"]
+    )
     def create(payload: WidgetIn) -> ItemOut:
         return ItemOut(id=1, name=payload.name, price=1.0)
 

@@ -9,6 +9,7 @@ arguments. Registration follows contract rules R4 (signature fidelity:
 (constructors are never API parameters) and R6 (explicit
 ``ClassName_method`` operation ids) from COMPAT.md.
 """
+
 from __future__ import annotations
 
 import functools
@@ -47,13 +48,13 @@ class RouteSpec:
     options: dict[str, Any] = field(default_factory=dict)
 
 
-def route(path: str, methods: list[str] | None = None,
-          **options: Any) -> Any:
+def route(path: str, methods: list[str] | None = None, **options: Any) -> Any:
     """Generic route decorator; prefer the verb helpers below."""
     spec = RouteSpec(
         path=path,
         methods=tuple(m.upper() for m in methods) if methods else None,
-        options=options)
+        options=options,
+    )
 
     def wrap(fn: Any) -> Any:
         fn.__fastscope_route__ = spec
@@ -92,13 +93,21 @@ def _handler_for(cls: type, method_name: str, method: Any) -> Any:
     controller from the request scope and invokes the method (sync
     methods are offloaded to a threadpool, mirroring FastAPI).
     """
-    params = [p for p in inspect.signature(method).parameters.values()
-              if p.name != "self"
-              and p.kind not in (inspect.Parameter.VAR_POSITIONAL,
-                                 inspect.Parameter.VAR_KEYWORD)]
+    params = [
+        p
+        for p in inspect.signature(method).parameters.values()
+        if p.name != "self"
+        and p.kind
+        not in (
+            inspect.Parameter.VAR_POSITIONAL,
+            inspect.Parameter.VAR_KEYWORD,
+        )
+    ]
     annotations: dict[str, Any] = {
-        name: ann for name, ann in
-        getattr(method, "__annotations__", {}).items() if name != "self"}
+        name: ann
+        for name, ann in getattr(method, "__annotations__", {}).items()
+        if name != "self"
+    }
     annotations[CONN_PARAM] = HTTPConnection
 
     @functools.wraps(method)
@@ -112,22 +121,25 @@ def _handler_for(cls: type, method_name: str, method: Any) -> Any:
         return await run_in_threadpool(bound, **kwargs)
 
     conn_param = inspect.Parameter(
-        CONN_PARAM, inspect.Parameter.KEYWORD_ONLY,
-        annotation=HTTPConnection)
+        CONN_PARAM, inspect.Parameter.KEYWORD_ONLY, annotation=HTTPConnection
+    )
     handler.__signature__ = inspect.Signature(  # type: ignore[attr-defined]
-        [*params, conn_param])
+        [*params, conn_param]
+    )
     handler.__annotations__ = annotations
     return handler
 
 
-def controller(container: Container, prefix: str = "", **router_options: Any
-               ) -> Any:
+def controller(
+    container: Container, prefix: str = "", **router_options: Any
+) -> Any:
     """Class decorator: build ``cls.router`` (an ``APIRouter``) from
     the route-decorated methods, in class-body order.
 
     The controller class itself is registered as a scoped service, so
     its constructor parameters are injected per request.
     """
+
     def wrap(cls: type) -> type:
         if cls not in container.lifetimes:
             container.register(cls, lifetime=Lifetime.SCOPED.value)
@@ -140,13 +152,18 @@ def controller(container: Container, prefix: str = "", **router_options: Any
             operation_id = f"{cls.__name__}_{name}"
             if spec.methods is None:
                 router.add_api_websocket_route(
-                    spec.path, handler, name=name, **spec.options)
+                    spec.path, handler, name=name, **spec.options
+                )
             else:
                 # name stays the method name (it drives the default
                 # summary); operation_id is the explicit stable id (R6).
                 router.add_api_route(
-                    spec.path, handler, methods=list(spec.methods),
-                    operation_id=operation_id, **spec.options)
+                    spec.path,
+                    handler,
+                    methods=list(spec.methods),
+                    operation_id=operation_id,
+                    **spec.options,
+                )
         cls.router = router  # type: ignore[attr-defined]
         return cls
 

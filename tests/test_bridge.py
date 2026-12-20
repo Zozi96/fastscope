@@ -1,14 +1,20 @@
 """Library tests for the FastAPI bridge (ticket #9): HTTPConnection
 transport bridge, scope errors, threadpool parity, singleton stack."""
+
 import threading
 from typing import Annotated
 
 import pytest
-from fastapi import Depends, FastAPI, WebSocket
+from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 
-from fastscope import (Container, Inject, ScopeNotOpenError,
-                       container_lifespan, scope_dependency)
+from fastscope import (
+    Container,
+    Inject,
+    ScopeNotOpenError,
+    container_lifespan,
+    scope_dependency,
+)
 
 
 class Svc:

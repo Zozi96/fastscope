@@ -10,10 +10,23 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
 authors = [{ name = "Zozimo Fernandez" }]
+keywords = ["fastapi", "dependency-injection", "controllers", "ioc", "di"]
+classifiers = [
+    "Framework :: FastAPI",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Typing :: Typed",
+]
 dependencies = ["fastapi>=0.110"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "httpx>=0.27", "python-multipart>=0.0.9", "itsdangerous>=2"]
+dev = ["pytest>=8", "httpx>=0.27", "python-multipart>=0.0.9",
+       "itsdangerous>=2", "ruff>=0.8", "mypy>=1.13", "build>=1.2"]
+forms = ["python-multipart>=0.0.9"]
+sessions = ["itsdangerous>=2"]
+all = ["python-multipart>=0.0.9", "itsdangerous>=2"]
 
 [project.urls]
 Homepage = "https://github.com/Zozi96/fastscope"
@@ -25,3 +38,21 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "spikes"]
+
+[tool.ruff]
+line-length = 79
+target-version = "py311"
+src = ["src"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
+
+[tool.mypy]
+python_version = "3.11"
+files = "src/fastscope"
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+check_untyped_defs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+no_implicit_optional = true

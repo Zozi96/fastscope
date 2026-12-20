@@ -4,7 +4,14 @@ from typing import Annotated
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 
-from fastscope.di import Container, Inject, Kind, classify, dependency, scope_dependency
+from fastscope.di import (
+    Container,
+    Inject,
+    Kind,
+    classify,
+    dependency,
+    scope_dependency,
+)
 
 events: list[str] = []
 
@@ -129,7 +136,10 @@ def test_all_shapes_resolve_and_cleanup():
             a = await s.resolve(AsyncInitService)
             assert a.ready is True
 
-            assert await s.resolve(SyncCallableChecker, {"q": "say hello world"}) is True
+            assert (
+                await s.resolve(SyncCallableChecker, {"q": "say hello world"})
+                is True
+            )
             # callable shapes are transient by default: result follows the args
             assert await s.resolve(SyncCallableChecker, {"q": "bye"}) is False
             assert await s.resolve(AsyncDoubler, {"x": 21}) == 42
@@ -140,7 +150,9 @@ def test_all_shapes_resolve_and_cleanup():
             assert await s.resolve(AsyncGenProvider) == "async-resource"
 
             prod = await s.resolve(AsyncFactoryProduct)
-            assert isinstance(prod, AsyncFactoryProduct) and isinstance(prod.repo, Repo)
+            assert isinstance(prod, AsyncFactoryProduct) and isinstance(
+                prod.repo, Repo
+            )
 
             assert await s.resolve(async_func_dep) == "async-repo"
             assert await s.resolve(sync_func_dep) == "sync-repo"
@@ -148,9 +160,19 @@ def test_all_shapes_resolve_and_cleanup():
 
     run(main())
     # everything with setup/teardown closed, LIFO-ish, after scope exit
-    for e in ("aclose", "sync-exit", "async-exit", "gen-teardown", "agen-teardown"):
+    for e in (
+        "aclose",
+        "sync-exit",
+        "async-exit",
+        "gen-teardown",
+        "agen-teardown",
+    ):
         assert e in events, events
-    assert events.index("agen-teardown") < events.index("gen-teardown") < events.index("aclose")
+    assert (
+        events.index("agen-teardown")
+        < events.index("gen-teardown")
+        < events.index("aclose")
+    )
 
 
 def test_new_scope_new_instances():
@@ -161,6 +183,7 @@ def test_new_scope_new_instances():
         async with c.new_scope() as s2:
             b = await s2.resolve(SyncService)
         assert a is not b
+
     run(main())
 
 
@@ -170,15 +193,21 @@ def make_app():
     app = FastAPI(dependencies=[Depends(scope_dependency(c))])
 
     @app.get("/sync-service")
-    def sync_service(svc: Annotated[SyncService, Depends(Inject(SyncService, c))]):
+    def sync_service(
+        svc: Annotated[SyncService, Depends(Inject(SyncService, c))],
+    ):
         return {"repo": svc.repo.name}
 
     @app.get("/async-init")
-    def async_init(svc: Annotated[AsyncInitService, Depends(Inject(AsyncInitService, c))]):
+    def async_init(
+        svc: Annotated[AsyncInitService, Depends(Inject(AsyncInitService, c))],
+    ):
         return {"ready": svc.ready}
 
     @app.get("/async-cm")
-    def async_cm(conn: Annotated[AsyncCMConn, Depends(Inject(AsyncCMConn, c))]):
+    def async_cm(
+        conn: Annotated[AsyncCMConn, Depends(Inject(AsyncCMConn, c))],
+    ):
         return {"ok": isinstance(conn, AsyncCMConn)}
 
     @app.get("/sync-cm")
@@ -201,7 +230,9 @@ def test_fastapi_integration():
     assert client.get("/async-cm").json() == {"ok": True}
     assert client.get("/sync-cm").json() == {"ok": True}
     # __call__ signature (q) is exposed to FastAPI by the Inject wrapper
-    assert client.get("/checker", params={"q": "well hello there"}).json() == {"ok": True}
+    assert client.get("/checker", params={"q": "well hello there"}).json() == {
+        "ok": True
+    }
     assert client.get("/checker", params={"q": "nope"}).json() == {"ok": False}
     r = client.get("/openapi.json")
     assert "q" in str(r.json()["paths"]["/checker"])

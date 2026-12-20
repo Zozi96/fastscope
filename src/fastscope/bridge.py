@@ -7,6 +7,7 @@ FastAPI injects as a ``Request`` on HTTP routes and as a ``WebSocket``
 on WebSocket routes. The parameter is private and keyword-only so it
 can never collide with a user parameter or appear in OpenAPI.
 """
+
 from __future__ import annotations
 
 import inspect
@@ -18,7 +19,7 @@ from typing import Any
 from fastapi import Request
 from starlette.requests import HTTPConnection
 
-from fastscope.classification import (Kind, call_params, signature_params)
+from fastscope.classification import Kind, call_params, signature_params
 from fastscope.container import Container
 from fastscope.errors import ScopeNotOpenError
 from fastscope.scope import Scope
@@ -35,8 +36,9 @@ def get_scope(conn: HTTPConnection) -> Scope:
         raise ScopeNotOpenError(
             "FastScope scope is not open for this request/connection: "
             "add Depends(scope_dependency(container)) to the app or "
-            "router dependencies")
-    return scope  # type: ignore[return-value]
+            "router dependencies"
+        )
+    return scope
 
 
 def scope_dependency(container: Container) -> Any:
@@ -48,8 +50,7 @@ def scope_dependency(container: Container) -> Any:
     if container._scope_dependency is not None:
         return container._scope_dependency
 
-    async def _scope(
-            _fastscope_conn: HTTPConnection) -> AsyncIterator[Scope]:
+    async def _scope(_fastscope_conn: HTTPConnection) -> AsyncIterator[Scope]:
         async with container.new_scope() as scope:
             setattr(_fastscope_conn.state, _STATE_KEY, scope)
             yield scope
@@ -59,8 +60,7 @@ def scope_dependency(container: Container) -> Any:
 
 
 @asynccontextmanager
-async def container_lifespan(
-        container: Container) -> AsyncIterator[None]:
+async def container_lifespan(container: Container) -> AsyncIterator[None]:
     """Lifespan helper: closes the container (singletons, registered
     instances) at app shutdown.
 
@@ -76,13 +76,20 @@ async def container_lifespan(
 
 def _extra_params(target: Any, container: Container) -> list:
     kind = container.kind_of(target)
-    if kind in (Kind.SYNC_CALLABLE, Kind.ASYNC_CALLABLE,
-                Kind.SYNC_GEN_CALL, Kind.ASYNC_GEN_CALL):
+    if kind in (
+        Kind.SYNC_CALLABLE,
+        Kind.ASYNC_CALLABLE,
+        Kind.SYNC_GEN_CALL,
+        Kind.ASYNC_GEN_CALL,
+    ):
         return call_params(target)
-    if kind in (Kind.SYNC_FUNCTION, Kind.ASYNC_FUNCTION,
-                Kind.SYNC_GEN_FUNCTION, Kind.ASYNC_GEN_FUNCTION):
-        return signature_params(inspect.signature(target),
-                                drop_first=False)
+    if kind in (
+        Kind.SYNC_FUNCTION,
+        Kind.ASYNC_FUNCTION,
+        Kind.SYNC_GEN_FUNCTION,
+        Kind.ASYNC_GEN_FUNCTION,
+    ):
+        return signature_params(inspect.signature(target), drop_first=False)
     return []
 
 
@@ -102,7 +109,9 @@ def Inject(target: Any, container: Container) -> Any:
                 f"{target!r} declares a Request-typed parameter "
                 f"'{param.name}': it will not be injectable on "
                 "WebSocket routes; use HTTPConnection instead",
-                UserWarning, stacklevel=2)
+                UserWarning,
+                stacklevel=2,
+            )
 
     annotations: dict[str, Any] = {CONN_PARAM: HTTPConnection}
     for param in extra:
@@ -122,9 +131,11 @@ def Inject(target: Any, container: Container) -> Any:
         return await scope.resolve(target, values=kwargs)
 
     conn_param = inspect.Parameter(
-        CONN_PARAM, inspect.Parameter.KEYWORD_ONLY,
-        annotation=HTTPConnection)
-    _wrapper.__signature__ = inspect.Signature([*extra, conn_param])
+        CONN_PARAM, inspect.Parameter.KEYWORD_ONLY, annotation=HTTPConnection
+    )
+    _wrapper.__signature__ = inspect.Signature(  # type: ignore[attr-defined]
+        [*extra, conn_param]
+    )
     _wrapper.__annotations__ = annotations
     _wrapper.__name__ = f"Inject({getattr(target, '__name__', target)})"
     return _wrapper

@@ -6,17 +6,24 @@ and their cleanup stack — singletons are closed when the container is
 closed (normally from the app lifespan), never by a request scope
 (contract rule R2 in COMPAT.md).
 """
+
 from __future__ import annotations
 
-import inspect
 from collections.abc import Iterator
 from contextlib import AsyncExitStack, contextmanager
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from fastscope.classification import (Kind, classify, init_params,
-                                      validate_abstraction)
+from fastscope.classification import (
+    Kind,
+    classify,
+    init_params,
+    validate_abstraction,
+)
 from fastscope.errors import CaptiveDependencyError
 from fastscope.lifetimes import Lifetime
+
+if TYPE_CHECKING:
+    from fastscope.scope import Scope
 
 _PRIMITIVES = (str, int, float, bool, bytes)
 
@@ -28,7 +35,7 @@ class Container:
         self.lifetimes: dict[Any, str] = {}
         self.kinds: dict[Any, Kind] = {}
         self.singletons: dict[Any, Any] = {}
-        self.mappings: dict[Any, Any] = {}   # abstraction -> impl
+        self.mappings: dict[Any, Any] = {}  # abstraction -> impl
         self.instances: dict[Any, Any] = {}  # pre-built registrations
         self._stack = AsyncExitStack()
         self._closed_instance_ids: set[int] = set()
@@ -38,8 +45,9 @@ class Container:
 
     # -- registration ---------------------------------------------------
 
-    def register(self, target: Any, lifetime: str | None = None, *,
-                 as_type: Any = None) -> Any:
+    def register(
+        self, target: Any, lifetime: str | None = None, *, as_type: Any = None
+    ) -> Any:
         """Register a class/function, optionally as the implementation
         of an abstraction (ABC or Protocol) given in ``as_type``."""
         key = as_type if as_type is not None else target
@@ -62,8 +70,7 @@ class Container:
             return Lifetime.SCOPED.value
         return Lifetime.TRANSIENT.value
 
-    def _add(self, lifetime: Lifetime, service: Any,
-             impl: Any = None) -> Any:
+    def _add(self, lifetime: Lifetime, service: Any, impl: Any = None) -> Any:
         impl = impl if impl is not None else service
         validate_abstraction(service, impl)
         if impl is not service:
@@ -84,8 +91,7 @@ class Container:
         """A new instance on every resolution."""
         return self._add(Lifetime.TRANSIENT, service, impl)
 
-    def register_instance(self, instance: Any, *,
-                          as_type: Any = None) -> Any:
+    def register_instance(self, instance: Any, *, as_type: Any = None) -> Any:
         """Register an already-built object (the INSTANCE lifetime): a
         singleton whose construction the user controls."""
         key = as_type if as_type is not None else type(instance)
@@ -128,7 +134,8 @@ class Container:
                     if self.lifetime_of(ann) == Lifetime.SCOPED.value:
                         raise CaptiveDependencyError(
                             f"captive dependency: singleton {root_key!r} "
-                            f"depends on scoped {ann!r}")
+                            f"depends on scoped {ann!r}"
+                        )
                     stack.append(ann)
 
     # -- test overrides ---------------------------------------------------
@@ -161,7 +168,7 @@ class Container:
 
     # -- scopes & shutdown ------------------------------------------------
 
-    def new_scope(self) -> "Scope":
+    def new_scope(self) -> Scope:
         """Open a new resolution scope (one per request/connection)."""
         from fastscope.scope import Scope
 
@@ -193,5 +200,7 @@ class Container:
             instance.close()
 
     def __repr__(self) -> str:
-        return (f"Container(registrations={len(self.lifetimes)}, "
-                f"singletons={len(self.singletons)})")
+        return (
+            f"Container(registrations={len(self.lifetimes)}, "
+            f"singletons={len(self.singletons)})"
+        )

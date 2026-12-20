@@ -4,15 +4,30 @@ dependency injection for FastAPI. Pure Python.
 See COMPAT.md for the FastAPI compatibility matrix and the integration
 contract this implementation follows.
 """
+
 from fastscope.bridge import Inject, container_lifespan, scope_dependency
-from fastscope.controllers import (controller, delete, get, head, options,
-                                   patch, post, put, route, websocket)
 from fastscope.classification import Kind, classify, dependency
 from fastscope.container import Container
-from fastscope.errors import (CaptiveDependencyError,
-                              CircularDependencyError, FastScopeError,
-                              RegistrationError, ResolutionError,
-                              ScopeNotOpenError)
+from fastscope.controllers import (
+    controller,
+    delete,
+    get,
+    head,
+    options,
+    patch,
+    post,
+    put,
+    route,
+    websocket,
+)
+from fastscope.errors import (
+    CaptiveDependencyError,
+    CircularDependencyError,
+    FastScopeError,
+    RegistrationError,
+    ResolutionError,
+    ScopeNotOpenError,
+)
 from fastscope.lifetimes import Lifetime
 from fastscope.scope import Scope
 

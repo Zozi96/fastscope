@@ -22,7 +22,7 @@ class Counter:
 def test_three_lifetimes():
     async def main():
         c = Container()
-        c.add_singleton(Counter)          # same key, three containers instead:
+        c.add_singleton(Counter)  # same key, three containers instead:
         c1, c2, c3 = Container(), Container(), Container()
         c1.add_singleton(Counter)
         c2.add_scoped(Counter)
@@ -30,14 +30,19 @@ def test_three_lifetimes():
         async with c1.new_scope() as s:
             a = await s.resolve(Counter)
         async with c1.new_scope() as s:
-            assert await s.resolve(Counter) is a          # singleton: across scopes
+            assert await s.resolve(Counter) is a  # singleton: across scopes
         async with c2.new_scope() as s:
             b = await s.resolve(Counter)
-            assert await s.resolve(Counter) is b          # scoped: within scope
+            assert await s.resolve(Counter) is b  # scoped: within scope
         async with c2.new_scope() as s:
-            assert await s.resolve(Counter) is not b      # scoped: new scope, new one
+            assert (
+                await s.resolve(Counter) is not b
+            )  # scoped: new scope, new one
         async with c3.new_scope() as s:
-            assert await s.resolve(Counter) is not await s.resolve(Counter)  # transient
+            assert await s.resolve(Counter) is not await s.resolve(
+                Counter
+            )  # transient
+
     run(main())
 
 
@@ -48,6 +53,7 @@ def test_register_instance():
         c.register_instance(obj)
         async with c.new_scope() as s:
             assert await s.resolve(Counter) is obj
+
     run(main())
 
 
@@ -66,6 +72,7 @@ def test_captive_dependency_rejected():
         async with c.new_scope() as s:
             with pytest.raises(ValueError, match="captive"):
                 await s.resolve(BadSingleton)
+
     run(main())
 
 
@@ -81,7 +88,7 @@ class SqlUserRepo(IUserRepo):
 
 
 class UserService:
-    def __init__(self, repo: IUserRepo):   # depends on the abstraction only
+    def __init__(self, repo: IUserRepo):  # depends on the abstraction only
         self.repo = repo
 
 
@@ -95,6 +102,7 @@ def test_abc_mapping():
             assert isinstance(svc.repo, SqlUserRepo)
             assert isinstance(svc.repo, IUserRepo)
             assert svc.repo.get_name(7) == "user-7"
+
     run(main())
 
 
@@ -149,8 +157,9 @@ def test_protocol_mapping_structural():
             h.cache.set("k", "v")
         async with c.new_scope() as s:
             h2 = await s.resolve(Handler)
-            assert h2.cache is h.cache               # singleton across scopes
+            assert h2.cache is h.cache  # singleton across scopes
             assert h2.cache.get("k") == "v"
+
     run(main())
 
 
@@ -165,4 +174,8 @@ def test_protocol_mapping_rejects_missing_method():
 
 
 def test_lifetime_enum_values():
-    assert {lt.value for lt in Lifetime} == {"singleton", "scoped", "transient"}
+    assert {lt.value for lt in Lifetime} == {
+        "singleton",
+        "scoped",
+        "transient",
+    }

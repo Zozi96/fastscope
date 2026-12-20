@@ -5,6 +5,7 @@ once, at registration time, into a :class:`Kind`. The scope's producers
 (a strategy per kind) then know exactly how to build, enter and clean
 up the value, with no per-request introspection cost.
 """
+
 from __future__ import annotations
 
 import inspect
@@ -43,13 +44,13 @@ class Kind(str, Enum):
     ASYNC_GEN_FUNCTION = "async_gen_function"
 
 
-def dependency(_cls: type | None = None, *,
-               factory: str | None = None) -> Any:
+def dependency(_cls: type | None = None, *, factory: str | None = None) -> Any:
     """Mark a class whose instances come from a factory classmethod.
 
     Usage: ``@dependency(factory="create")`` — the named classmethod
     (sync or async) is called instead of the constructor.
     """
+
     def wrap(cls: type) -> type:
         cls.__di_factory__ = factory  # type: ignore[attr-defined]
         return cls
@@ -58,8 +59,9 @@ def dependency(_cls: type | None = None, *,
 
 
 def _user_defined(cls: type, name: str) -> bool:
-    return any(name in klass.__dict__
-               for klass in cls.__mro__ if klass is not object)
+    return any(
+        name in klass.__dict__ for klass in cls.__mro__ if klass is not object
+    )
 
 
 def classify(target: Any) -> Kind:
@@ -94,29 +96,35 @@ def classify(target: Any) -> Kind:
     return Kind.CLASS_INSTANCE
 
 
-def signature_params(sig: inspect.Signature,
-                     drop_first: bool) -> list[inspect.Parameter]:
+def signature_params(
+    sig: inspect.Signature, drop_first: bool
+) -> list[inspect.Parameter]:
     """Parameters of a signature, minus ``self`` when asked, minus
     ``*args``/``**kwargs`` (never injectable)."""
     params = list(sig.parameters.values())
     if drop_first and params:
         params = params[1:]
-    return [p for p in params
-            if p.kind not in (inspect.Parameter.VAR_POSITIONAL,
-                              inspect.Parameter.VAR_KEYWORD)]
+    return [
+        p
+        for p in params
+        if p.kind
+        not in (
+            inspect.Parameter.VAR_POSITIONAL,
+            inspect.Parameter.VAR_KEYWORD,
+        )
+    ]
 
 
 def init_params(cls: type) -> list[inspect.Parameter]:
     """Injectable parameters of a class constructor."""
-    if cls.__init__ is object.__init__:
+    if getattr(cls, "__init__") is object.__init__:
         return []
     return signature_params(inspect.signature(cls), drop_first=False)
 
 
 def call_params(cls: type) -> list[inspect.Parameter]:
     """Injectable parameters of a callable class's ``__call__``."""
-    return signature_params(inspect.signature(cls.__call__),
-                            drop_first=True)
+    return signature_params(inspect.signature(cls.__call__), drop_first=True)
 
 
 def _is_protocol(cls: Any) -> bool:
@@ -137,7 +145,8 @@ def validate_abstraction(abstraction: Any, impl: Any) -> None:
         raise RegistrationError("implementation must be a class")
     if inspect.isabstract(impl):
         raise RegistrationError(
-            f"{impl.__name__} is abstract and cannot be instantiated")
+            f"{impl.__name__} is abstract and cannot be instantiated"
+        )
     if abstraction is impl:
         return
     # Protocol first: a Protocol's metaclass also derives from ABCMeta,
@@ -145,19 +154,26 @@ def validate_abstraction(abstraction: Any, impl: Any) -> None:
     if _is_protocol(abstraction):
         required: set[str] = set()
         for klass in abstraction.__mro__:
-            if klass is object or klass.__name__ in ("Protocol",
-                                                     "Generic"):
+            if klass is object or klass.__name__ in ("Protocol", "Generic"):
                 continue
-            required |= {name for name, value in klass.__dict__.items()
-                         if callable(value) and not name.startswith("_")}
-        missing = [name for name in sorted(required)
-                   if not callable(getattr(impl, name, None))]
+            required |= {
+                name
+                for name, value in klass.__dict__.items()
+                if callable(value) and not name.startswith("_")
+            }
+        missing = [
+            name
+            for name in sorted(required)
+            if not callable(getattr(impl, name, None))
+        ]
         if missing:
             raise RegistrationError(
                 f"{impl.__name__} does not satisfy Protocol "
-                f"{abstraction.__name__}: missing {missing}")
+                f"{abstraction.__name__}: missing {missing}"
+            )
     elif isinstance(abstraction, ABCMeta):
         if not issubclass(impl, abstraction):
             raise RegistrationError(
                 f"{impl.__name__} does not implement ABC "
-                f"{abstraction.__name__}")
+                f"{abstraction.__name__}"
+            )
