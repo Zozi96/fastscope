@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fastscope"
+version = "0.0.1"
+description = "Class-based controllers and ASP.NET Core / NestJS-style dependency injection for FastAPI"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Zozimo Fernandez" }]
+dependencies = ["fastapi>=0.110"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "httpx>=0.27"]
+
+[project.urls]
+Homepage = "https://github.com/Zozi96/fastscope"
+Repository = "https://github.com/Zozi96/fastscope"
+Issues = "https://github.com/Zozi96/fastscope/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "spikes"]
