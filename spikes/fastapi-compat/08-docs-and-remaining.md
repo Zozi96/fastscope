@@ -45,3 +45,38 @@ Evidence: `test_08_docs_generation.py` (10 tests) +
 4. WebSocket support requires transport-aware scope/Inject wrappers;
    without them FastScope is HTTP-only — #11 must not claim WS support
    until the pinned gap test flips.
+
+## Resolution for the WebSocket gap (Opus consultation, 2026-12-20)
+
+Consulted Claude Opus (Claude Code) on the WS conflict; its core claim was
+**verified empirically** before adoption: FastAPI injects parameters
+annotated `starlette.requests.HTTPConnection` — the shared base class of
+`Request` and `WebSocket` — on **both** transports (probe: HTTP route
+received a `Request`, WS route received a `WebSocket`, and `conn.state`
+set by the app-level dependency was visible in both handlers).
+
+**Adopted design (for #9, noted on the issue):**
+
+1. `scope_dependency` and the `Inject` wrapper declare ONE parameter
+   typed `HTTPConnection` instead of `Request`. No transport detection,
+   no paired wrappers; `Inject(Svc, box)` stays the single user API.
+2. The connection parameter gets a private keyword-only name
+   (`_fastscope_conn`) so it can never collide with a target parameter
+   named `request`, and it never appears in OpenAPI.
+3. WS wiring stays app-level: FastAPI's WS dependency stacks wrap the
+   whole handler call, so the scope lives for the entire connection and
+   closes on disconnect; the exception (incl. `WebSocketDisconnect`)
+   propagates through the yield into `Scope.__aexit__` — never swallow it.
+4. Missing scope must raise a clear `RuntimeError` naming the missing
+   `Depends(scope_dependency(box))`, not an `AttributeError` on state.
+5. Hardening: memoize the scope callable on the container and let the
+   Inject wrapper declare it as a sub-dependency (`Depends(...)`), so
+   resolution does not depend on app-level solving order.
+6. Caveats to document: a target `__call__` that itself declares
+   `request: Request` still breaks over WS (detect and warn in Inject);
+   `Body` params are unsatisfiable over WS; scoped services live for the
+   whole WS connection (a per-message sub-scope may come later).
+7. The pinned gap test flips to a passing test; add Opus's pin list:
+   mixed HTTP+WS app, WS query-param validation closing the scope,
+   disconnect cleanup (caught and uncaught), OpenAPI snapshot without
+   `_fastscope_conn`, overrides on a WS Inject wrapper.
