@@ -25,6 +25,8 @@ dependencies = ["fastapi>=0.121"]
 dev = ["pytest>=8", "httpx>=0.27", "python-multipart>=0.0.9",
        "itsdangerous>=2", "ruff>=0.8", "mypy>=1.13", "build>=1.2",
        "uvicorn>=0.30"]
+docs = ["mkdocs>=1.6", "mkdocs-material>=9.5",
+        "mkdocstrings[python]>=0.25"]
 forms = ["python-multipart>=0.0.9"]
 sessions = ["itsdangerous>=2"]
 all = ["python-multipart>=0.0.9", "itsdangerous>=2"]
