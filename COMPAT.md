@@ -183,13 +183,24 @@ the latest (0.168.3 at time of writing); it fails on 0.118 because
 `Depends(scope=...)` does not exist there. `pyproject.toml` therefore
 requires `fastapi>=0.121`, and CI pins a 0.121.0 leg next to latest.
 
-## Addendum (ticket #15): annotation caveat
+## Addendum (tickets #15/#16): annotation caveat — fixed
 
 Endpoint annotations that embed `Depends(Inject(T, box))` referencing
-a closure-local container must be evaluated eagerly. Do **not** put
-`from __future__ import annotations` in modules whose endpoints close
-over a local `Container`: postponed annotations are resolved by
-FastAPI against module globals, the closure variable is invisible,
-and the parameter silently degrades into a query/body field (422).
-Module-level containers are unaffected. Pinned by
-`examples/showcase_api.py` and its integration suite.
+a closure-local container must be evaluated eagerly: under
+`from __future__ import annotations`, postponed annotations are
+resolved by FastAPI against module globals, the closure variable is
+invisible, and the parameter silently degrades into a query/body
+field (422).
+
+**Fix (#16):** `Inject(T)` — the container argument is now optional.
+Without it, the wrapper resolves through the scope already open on
+the connection (the scope knows its container), so the annotation
+references only module-level names and works under postponed
+annotations, on HTTP and WebSocket routes alike. When a container
+*is* passed and the open scope belongs to a different container,
+resolution raises a clear `ResolutionError` instead of silently
+resolving from the wrong container. The eager-evaluation caveat
+remains only for the explicit-container form with closure-local
+containers; module-level containers are unaffected either way.
+Pinned by `tests/test_future_annotations.py` (a module that uses the
+future import on purpose) and the #15 showcase suite.

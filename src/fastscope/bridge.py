@@ -19,9 +19,14 @@ from typing import Any
 from fastapi import Request
 from starlette.requests import HTTPConnection
 
-from fastscope.classification import Kind, call_params, signature_params
+from fastscope.classification import (
+    Kind,
+    call_params,
+    classify,
+    signature_params,
+)
 from fastscope.container import Container
-from fastscope.errors import ScopeNotOpenError
+from fastscope.errors import ResolutionError, ScopeNotOpenError
 from fastscope.scope import Scope
 
 CONN_PARAM = "_fastscope_conn"
@@ -74,8 +79,12 @@ async def container_lifespan(container: Container) -> AsyncIterator[None]:
         await container.aclose()
 
 
-def _extra_params(target: Any, container: Container) -> list:
-    kind = container.kind_of(target)
+def _extra_params(target: Any, container: Container | None) -> list:
+    kind = (
+        container.kind_of(target)
+        if container is not None
+        else classify(target)
+    )
     if kind in (
         Kind.SYNC_CALLABLE,
         Kind.ASYNC_CALLABLE,
@@ -93,7 +102,7 @@ def _extra_params(target: Any, container: Container) -> list:
     return []
 
 
-def Inject(target: Any, container: Container) -> Any:
+def Inject(target: Any, container: Container | None = None) -> Any:
     """Build a ``Depends``-compatible callable resolving ``target``
     from the current scope.
 
@@ -101,6 +110,16 @@ def Inject(target: Any, container: Container) -> Any:
     the target's own parameters (minus ``self``), so FastAPI still
     parses and documents them (query, headers, sub-``Depends``) exactly
     as with a plain function dependency.
+
+    ``container`` may be omitted: the wrapper then resolves through
+    whichever scope is open on the connection. Prefer the omitted form
+    in modules using ``from __future__ import annotations`` — the
+    annotation then references only module-level names, while an
+    embedded closure-local container cannot be resolved by FastAPI
+    from a postponed annotation (see COMPAT.md, ticket #16). When a
+    container is given and the open scope belongs to a different one,
+    resolution fails loudly instead of resolving from the wrong
+    container.
     """
     extra = _extra_params(target, container)
     for param in extra:
@@ -121,6 +140,13 @@ def Inject(target: Any, container: Container) -> Any:
     async def _wrapper(**kwargs: Any) -> Any:
         conn: HTTPConnection = kwargs.pop(CONN_PARAM)
         scope = get_scope(conn)
+        if container is not None and scope.container is not container:
+            raise ResolutionError(
+                f"Inject({getattr(target, '__name__', target)}) was "
+                "built for a different Container than the one whose "
+                "scope is open on this connection; omit the container "
+                "argument to resolve through the open scope"
+            )
         # R13 bridge: honour FastAPI's dependency_overrides keyed by
         # service type — the mapping FastAPI itself cannot apply,
         # because the container resolves by type internally.
