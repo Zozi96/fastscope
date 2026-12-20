@@ -175,3 +175,10 @@ testable; the library test suite pins them.
 - Design patterns in use: Registry (service collection), Strategy
   (per-`Kind` producers), Factory (`Inject` wrapper generation),
   Unit-of-Work scope (per-request `Scope` with LIFO cleanup).
+
+## 4. Verified version floor
+
+The full suite (library + spikes) passes on FastAPI **0.121.0** and on
+the latest (0.168.3 at time of writing); it fails on 0.118 because
+`Depends(scope=...)` does not exist there. `pyproject.toml` therefore
+requires `fastapi>=0.121`, and CI pins a 0.121.0 leg next to latest.
