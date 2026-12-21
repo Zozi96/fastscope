@@ -20,12 +20,7 @@ from typing import Any
 
 from fastapi.concurrency import contextmanager_in_threadpool, run_in_threadpool
 
-from fastscope.classification import (
-    Kind,
-    call_params,
-    init_params,
-    resolved_params,
-)
+from fastscope.classification import Kind
 from fastscope.container import Container
 from fastscope.errors import CircularDependencyError, ResolutionError
 from fastscope.lifetimes import Lifetime
@@ -61,9 +56,10 @@ class Scope:
             return await self.resolve_override(
                 self.container.overrides[target]
             )
-        if target in self.container.instances:
-            return self.container.instances[target]
-        lifetime = self.container.lifetime_of(target)
+        spec = self.container.spec_of(target)
+        if spec.has_instance:
+            return spec.instance
+        lifetime = spec.lifetime
         if lifetime == Lifetime.SCOPED.value and target in self.cache:
             return self.cache[target]
         if lifetime == Lifetime.SINGLETON.value:
@@ -74,11 +70,10 @@ class Scope:
             raise CircularDependencyError(f"cycle detected at {target!r}")
         self._resolving.add(target)
         try:
-            impl = self.container.mappings.get(target, target)
             if lifetime == Lifetime.SINGLETON.value:
-                value = await self._produce_as_singleton(impl, values)
+                value = await self._produce_as_singleton(spec, values)
             else:
-                value = await self._produce(impl, values)
+                value = await self._produce(spec, values)
         finally:
             self._resolving.discard(target)
         if lifetime == Lifetime.SCOPED.value:
@@ -102,12 +97,12 @@ class Scope:
         return replacement
 
     async def _produce_as_singleton(
-        self, impl: Any, values: dict[str, Any]
+        self, spec: Any, values: dict[str, Any]
     ) -> Any:
         previous = self._producing_singleton
         self._producing_singleton = True
         try:
-            return await self._produce(impl, values)
+            return await self._produce(spec, values)
         finally:
             self._producing_singleton = previous
 
@@ -152,22 +147,20 @@ class Scope:
 
     # -- production strategies --------------------------------------------
 
-    async def _produce(self, target: Any, values: dict[str, Any]) -> Any:
-        kind = self.container.kind_of(target)
-        handler = _PRODUCERS[kind]
-        return await handler(self, target, values)
+    async def _produce(self, spec: Any, values: dict[str, Any]) -> Any:
+        handler = _PRODUCERS[spec.kind]
+        return await handler(self, spec, values)
 
     async def _produce_function(
-        self, target: Any, values: dict[str, Any]
+        self, spec: Any, values: dict[str, Any]
     ) -> Any:
-        kind = self.container.kind_of(target)
-        params = resolved_params(target, target, drop_first=False)
-        kwargs = await self._kwargs(params, values)
-        if kind is Kind.SYNC_FUNCTION:
+        target = spec.impl
+        kwargs = await self._kwargs(list(spec.fastapi_params), values)
+        if spec.kind is Kind.SYNC_FUNCTION:
             return await run_in_threadpool(target, **kwargs)
-        if kind is Kind.ASYNC_FUNCTION:
+        if spec.kind is Kind.ASYNC_FUNCTION:
             return await target(**kwargs)
-        if kind is Kind.SYNC_GEN_FUNCTION:
+        if spec.kind is Kind.SYNC_GEN_FUNCTION:
             gen = target(**kwargs)
             cm = contextmanager(lambda: gen)()
             return await self._cleanup_stack().enter_async_context(
@@ -177,14 +170,11 @@ class Scope:
         acm = asynccontextmanager(lambda: agen)()
         return await self._cleanup_stack().enter_async_context(acm)
 
-    async def _produce_factory(
-        self, target: type, values: dict[str, Any]
-    ) -> Any:
-        kind = self.container.kind_of(target)
-        method = getattr(target, getattr(target, "__di_factory__"))
-        params = resolved_params(method, method, drop_first=False)
-        kwargs = await self._kwargs(params, values)
-        if kind is Kind.SYNC_FACTORY:
+    async def _produce_factory(self, spec: Any, values: dict[str, Any]) -> Any:
+        target = spec.impl
+        method = getattr(target, spec.factory)
+        kwargs = await self._kwargs(list(spec.factory_params), values)
+        if spec.kind is Kind.SYNC_FACTORY:
             result = await run_in_threadpool(method, **kwargs)
         else:
             result = await method(**kwargs)
@@ -192,17 +182,17 @@ class Scope:
         return result
 
     async def _produce_instance(
-        self, target: type, values: dict[str, Any]
+        self, spec: Any, values: dict[str, Any]
     ) -> Any:
-        kind = self.container.kind_of(target)
-        kwargs = await self._kwargs(init_params(target), values)
+        target = spec.impl
+        kwargs = await self._kwargs(list(spec.init_params), values)
         instance = await run_in_threadpool(target, **kwargs)
         stack = self._cleanup_stack()
-        if kind is Kind.SYNC_CM:
+        if spec.kind is Kind.SYNC_CM:
             return await stack.enter_async_context(
                 contextmanager_in_threadpool(instance)
             )
-        if kind is Kind.ASYNC_CM:
+        if spec.kind is Kind.ASYNC_CM:
             return await stack.enter_async_context(instance)
         # Plain class: optional async two-phase init, optional cleanup.
         ainit = getattr(instance, "__ainit__", None)
@@ -212,11 +202,11 @@ class Scope:
         return instance
 
     async def _produce_callable(
-        self, target: type, values: dict[str, Any]
+        self, spec: Any, values: dict[str, Any]
     ) -> Any:
-        kind = self.container.kind_of(target)
+        target = spec.impl
         init_kwargs: dict[str, Any] = {}
-        for param in init_params(target):
+        for param in spec.init_params:
             ann = param.annotation
             if (
                 ann is not inspect.Parameter.empty
@@ -231,13 +221,13 @@ class Scope:
                     "instead"
                 )
         instance = await run_in_threadpool(target, **init_kwargs)
-        kwargs = await self._kwargs(call_params(target), values)
+        kwargs = await self._kwargs(list(spec.call_params), values)
         stack = self._cleanup_stack()
-        if kind is Kind.SYNC_CALLABLE:
+        if spec.kind is Kind.SYNC_CALLABLE:
             return await run_in_threadpool(instance, **kwargs)
-        if kind is Kind.ASYNC_CALLABLE:
+        if spec.kind is Kind.ASYNC_CALLABLE:
             return await instance(**kwargs)
-        if kind is Kind.SYNC_GEN_CALL:
+        if spec.kind is Kind.SYNC_GEN_CALL:
             gen = instance(**kwargs)
             cm = contextmanager(lambda: gen)()
             return await stack.enter_async_context(

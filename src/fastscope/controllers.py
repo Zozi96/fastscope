@@ -141,7 +141,7 @@ def controller(
     """
 
     def wrap(cls: type) -> type:
-        if cls not in container.lifetimes:
+        if cls not in container:
             container.register(cls, lifetime=Lifetime.SCOPED.value)
         router = APIRouter(prefix=prefix, **router_options)
         for name, member in vars(cls).items():

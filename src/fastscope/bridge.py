@@ -80,11 +80,13 @@ async def container_lifespan(container: Container) -> AsyncIterator[None]:
 
 
 def _extra_params(target: Any, container: Container | None) -> list:
-    kind = (
-        container.kind_of(target)
-        if container is not None
-        else classify(target)
-    )
+    if container is not None:
+        # Read the compiled spec: its fastapi_params come from the
+        # *implementation* behind the key (the pre-#19 code branched
+        # on the requested key and computed call params from the
+        # abstraction itself).
+        return list(container.spec_of(target).fastapi_params)
+    kind = classify(target)
     if kind in (
         Kind.SYNC_CALLABLE,
         Kind.ASYNC_CALLABLE,

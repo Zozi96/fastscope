@@ -5,6 +5,14 @@ root*) and then only read at runtime. It owns the singleton instances
 and their cleanup stack — singletons are closed when the container is
 closed (normally from the app lifespan), never by a request scope
 (contract rule R2 in COMPAT.md).
+
+Registration state lives in **one** compiled record per key
+(:class:`~fastscope.registration.TargetSpec`, ticket #19): the four
+parallel dicts this class used to keep (lifetimes / kinds / mappings
+/ instances) drifted against each other — a ``kind_of()`` lookup
+could clobber a ``register_instance`` lifetime, and the captive check
+saw only constructor parameters. The spec is frozen at registration;
+resolution performs no reflection.
 """
 
 from __future__ import annotations
@@ -13,16 +21,10 @@ from collections.abc import Iterator
 from contextlib import AsyncExitStack, contextmanager
 from typing import TYPE_CHECKING, Any
 
-from fastscope.classification import (
-    Kind,
-    call_params,
-    classify,
-    init_params,
-    resolved_params,
-    validate_abstraction,
-)
+from fastscope.classification import Kind, classify, validate_abstraction
 from fastscope.errors import CaptiveDependencyError
 from fastscope.lifetimes import Lifetime
+from fastscope.registration import TargetSpec, compile_spec
 
 if TYPE_CHECKING:
     from fastscope.scope import Scope
@@ -34,11 +36,8 @@ class Container:
     """Registry of services with ASP.NET Core-style lifetimes."""
 
     def __init__(self) -> None:
-        self.lifetimes: dict[Any, str] = {}
-        self.kinds: dict[Any, Kind] = {}
+        self._registrations: dict[Any, TargetSpec] = {}
         self.singletons: dict[Any, Any] = {}
-        self.mappings: dict[Any, Any] = {}  # abstraction -> impl
-        self.instances: dict[Any, Any] = {}  # pre-built registrations
         self._stack = AsyncExitStack()
         self._closed_instance_ids: set[int] = set()
         self._scope_dependency: Any = None
@@ -55,11 +54,11 @@ class Container:
         key = as_type if as_type is not None else target
         if as_type is not None:
             validate_abstraction(as_type, target)
-            self.mappings[key] = target
         if lifetime is None:
             lifetime = self._default_lifetime(target)
-        self.lifetimes[key] = Lifetime(lifetime).value
-        self.kinds[target] = classify(target)
+        self._registrations[key] = compile_spec(
+            key, target, Lifetime(lifetime).value
+        )
         return target
 
     def _default_lifetime(self, target: Any) -> str:
@@ -75,10 +74,9 @@ class Container:
     def _add(self, lifetime: Lifetime, service: Any, impl: Any = None) -> Any:
         impl = impl if impl is not None else service
         validate_abstraction(service, impl)
-        if impl is not service:
-            self.mappings[service] = impl
-        self.lifetimes[service] = lifetime.value
-        self.kinds[impl] = classify(impl)
+        self._registrations[service] = compile_spec(
+            service, impl, lifetime.value
+        )
         return impl
 
     def add_singleton(self, service: Any, impl: Any = None) -> Any:
@@ -99,62 +97,45 @@ class Container:
         key = as_type if as_type is not None else type(instance)
         if as_type is not None:
             validate_abstraction(as_type, type(instance))
-        self.instances[key] = instance
-        self.lifetimes[key] = Lifetime.SINGLETON.value
+        self._registrations[key] = compile_spec(
+            key, type(instance), Lifetime.SINGLETON.value, instance=instance
+        )
         return instance
 
     # -- lookup ---------------------------------------------------------
 
-    def lifetime_of(self, target: Any) -> str:
-        if target not in self.lifetimes:
+    def __contains__(self, target: Any) -> bool:
+        return target in self._registrations
+
+    def spec_of(self, target: Any) -> TargetSpec:
+        """The compiled spec for ``target``, auto-registering it with
+        its default lifetime when it was never registered (resolving
+        an unregistered concrete class is supported, as before)."""
+        spec = self._registrations.get(target)
+        if spec is None:
             self.register(target)
-        return self.lifetimes[target]
+            spec = self._registrations[target]
+        return spec
+
+    def lifetime_of(self, target: Any) -> str:
+        return self.spec_of(target).lifetime
 
     def kind_of(self, target: Any) -> Kind:
-        impl = self.mappings.get(target, target)
-        if impl not in self.kinds:
-            # Classify ONLY. Routing this through register() would
-            # also (re)write the lifetime dict — which clobbered the
-            # SINGLETON lifetime of register_instance() registrations
-            # back to the class default (scoped), producing
-            # order-dependent false CaptiveDependencyErrors once an
-            # Inject() for the type existed (ticket #19, bug 1).
-            self.kinds[impl] = classify(impl)
-        return self.kinds[impl]
-
-    def _production_params(self, impl: Any) -> list:
-        """The parameters the resolver must satisfy to *produce* a
-        value for ``impl`` — constructor params for plain classes and
-        context managers, the factory method's params for factory
-        classes, ``__call__`` params for callable classes, and the
-        function's own params for function producers."""
-        kind = self.kind_of(impl)
-        if kind in (Kind.SYNC_FACTORY, Kind.ASYNC_FACTORY):
-            method = getattr(impl, getattr(impl, "__di_factory__"))
-            return resolved_params(method, method, drop_first=False)
-        if kind in (
-            Kind.SYNC_CALLABLE,
-            Kind.ASYNC_CALLABLE,
-            Kind.SYNC_GEN_CALL,
-            Kind.ASYNC_GEN_CALL,
-        ):
-            return call_params(impl)
-        if kind in (
-            Kind.SYNC_FUNCTION,
-            Kind.ASYNC_FUNCTION,
-            Kind.SYNC_GEN_FUNCTION,
-            Kind.ASYNC_GEN_FUNCTION,
-        ):
-            return resolved_params(impl, impl, drop_first=False)
-        return init_params(impl)
+        """The target's Kind. Pure lookup — never writes registration
+        state (the pre-#19 implementation routed through register()
+        and clobbered instance lifetimes)."""
+        spec = self._registrations.get(target)
+        if spec is not None:
+            return spec.kind
+        return classify(target)
 
     def check_captive(self, root_key: Any) -> None:
         """Reject singleton → scoped graphs (captive dependencies):
         the scoped instance would silently live as long as the
-        singleton. Mirrors .NET's ValidateScopes. Walks the
-        *production* params of every shape — walking only __init__
-        missed factories/callables whose constructor does not declare
-        the scoped dependency (ticket #19, bug 2)."""
+        singleton. Mirrors .NET's ValidateScopes. Walks each spec's
+        ``dependency_types`` — the production params of *every*
+        shape (constructor, factory method, ``__call__``, function),
+        not only ``__init__`` (ticket #19, bug 2)."""
         seen: set[Any] = set()
         stack = [root_key]
         while stack:
@@ -162,18 +143,18 @@ class Container:
             if key in seen or not isinstance(key, type):
                 continue
             seen.add(key)
-            impl = self.mappings.get(key, key)
-            if not isinstance(impl, type):
+            spec = self._registrations.get(key)
+            if spec is None:
                 continue
-            for param in self._production_params(impl):
-                ann = param.annotation
-                if isinstance(ann, type) and ann not in _PRIMITIVES:
-                    if self.lifetime_of(ann) == Lifetime.SCOPED.value:
-                        raise CaptiveDependencyError(
-                            f"captive dependency: singleton {root_key!r} "
-                            f"depends on scoped {ann!r}"
-                        )
-                    stack.append(ann)
+            for ann in spec.dependency_types:
+                if ann in _PRIMITIVES:
+                    continue
+                if self.lifetime_of(ann) == Lifetime.SCOPED.value:
+                    raise CaptiveDependencyError(
+                        f"captive dependency: singleton {root_key!r} "
+                        f"depends on scoped {ann!r}"
+                    )
+                stack.append(ann)
 
     # -- test overrides ---------------------------------------------------
 
@@ -223,8 +204,9 @@ class Container:
             return
         self._closed = True
         await self._stack.aclose()
-        for instance in self.instances.values():
-            await self._close_instance(instance)
+        for spec in self._registrations.values():
+            if spec.has_instance:
+                await self._close_instance(spec.instance)
 
     async def _close_instance(self, instance: Any) -> None:
         if id(instance) in self._closed_instance_ids:
@@ -238,6 +220,6 @@ class Container:
 
     def __repr__(self) -> str:
         return (
-            f"Container(registrations={len(self.lifetimes)}, "
+            f"Container(registrations={len(self._registrations)}, "
             f"singletons={len(self.singletons)})"
         )
