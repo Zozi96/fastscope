@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo.png" alt="FastScope logo" width="320">
+</p>
+
 # FastScope
 
 Class-based controllers and ASP.NET Core / NestJS-style dependency
