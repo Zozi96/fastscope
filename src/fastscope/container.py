@@ -15,8 +15,10 @@ from typing import TYPE_CHECKING, Any
 
 from fastscope.classification import (
     Kind,
+    call_params,
     classify,
     init_params,
+    resolved_params,
     validate_abstraction,
 )
 from fastscope.errors import CaptiveDependencyError
@@ -111,13 +113,48 @@ class Container:
     def kind_of(self, target: Any) -> Kind:
         impl = self.mappings.get(target, target)
         if impl not in self.kinds:
-            self.register(impl)
+            # Classify ONLY. Routing this through register() would
+            # also (re)write the lifetime dict — which clobbered the
+            # SINGLETON lifetime of register_instance() registrations
+            # back to the class default (scoped), producing
+            # order-dependent false CaptiveDependencyErrors once an
+            # Inject() for the type existed (ticket #19, bug 1).
+            self.kinds[impl] = classify(impl)
         return self.kinds[impl]
+
+    def _production_params(self, impl: Any) -> list:
+        """The parameters the resolver must satisfy to *produce* a
+        value for ``impl`` — constructor params for plain classes and
+        context managers, the factory method's params for factory
+        classes, ``__call__`` params for callable classes, and the
+        function's own params for function producers."""
+        kind = self.kind_of(impl)
+        if kind in (Kind.SYNC_FACTORY, Kind.ASYNC_FACTORY):
+            method = getattr(impl, getattr(impl, "__di_factory__"))
+            return resolved_params(method, method, drop_first=False)
+        if kind in (
+            Kind.SYNC_CALLABLE,
+            Kind.ASYNC_CALLABLE,
+            Kind.SYNC_GEN_CALL,
+            Kind.ASYNC_GEN_CALL,
+        ):
+            return call_params(impl)
+        if kind in (
+            Kind.SYNC_FUNCTION,
+            Kind.ASYNC_FUNCTION,
+            Kind.SYNC_GEN_FUNCTION,
+            Kind.ASYNC_GEN_FUNCTION,
+        ):
+            return resolved_params(impl, impl, drop_first=False)
+        return init_params(impl)
 
     def check_captive(self, root_key: Any) -> None:
         """Reject singleton → scoped graphs (captive dependencies):
         the scoped instance would silently live as long as the
-        singleton. Mirrors .NET's ValidateScopes."""
+        singleton. Mirrors .NET's ValidateScopes. Walks the
+        *production* params of every shape — walking only __init__
+        missed factories/callables whose constructor does not declare
+        the scoped dependency (ticket #19, bug 2)."""
         seen: set[Any] = set()
         stack = [root_key]
         while stack:
@@ -128,7 +165,7 @@ class Container:
             impl = self.mappings.get(key, key)
             if not isinstance(impl, type):
                 continue
-            for param in init_params(impl):
+            for param in self._production_params(impl):
                 ann = param.annotation
                 if isinstance(ann, type) and ann not in _PRIMITIVES:
                     if self.lifetime_of(ann) == Lifetime.SCOPED.value:
